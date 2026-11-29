@@ -17,6 +17,9 @@ on:
         type: choice
         options: [completed, draft]
         default: completed
+      notes:
+        description: "출시 노트(사용자가 Play에서 보는 '새로운 기능', 500자 이내). 비우면 마지막 커밋 제목 — 커밋 제목은 개발 메모라 프로덕션에는 꼭 쓴다"
+        required: false
 
 concurrency:
   group: play-release
@@ -58,10 +61,18 @@ jobs:
           jarsigner -verify "$AAB" >/dev/null || { echo "서명되지 않은 .aab" >&2; exit 1; }
           echo "versionCode $(git rev-list --count HEAD), 커밋 ${GITHUB_SHA::7}" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: 출시 노트(마지막 커밋 제목)
+      - name: 출시 노트(입력값, 없으면 마지막 커밋 제목)
+        env:
+          NOTES: ${{ inputs.notes }}
         run: |
           mkdir -p whatsnew
-          git log -1 --format=%s | cut -c1-480 > whatsnew/whatsnew-ko-KR
+          if [ -n "$NOTES" ]; then
+            test "$(printf '%s' "$NOTES" | wc -m)" -le 500 || { echo "출시 노트가 500자를 넘는다(Play가 거절)" >&2; exit 1; }
+            printf '%s\n' "$NOTES" > whatsnew/whatsnew-ko-KR
+          else
+            git log -1 --format=%s | cut -c1-480 > whatsnew/whatsnew-ko-KR
+          fi
+          cat whatsnew/whatsnew-ko-KR | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Google Play에 업로드
         uses: r0adkll/upload-google-play@v1
