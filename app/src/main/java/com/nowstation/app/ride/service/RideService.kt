@@ -73,7 +73,9 @@ class RideService : LifecycleService() {
                         delay(REFRESH_MILLIS)
                     }
                 }
-                launch {
+                // 센서는 꺼 둔다(개발자 결정 2026-12-02): 붐비는 열차에서 앉아 영상을 보니 출발 16번 중 맞게 잡은 게 없고 틀린 출발 2번.
+                // 서버도 움직임을 판단에 쓰지 않는다(RideRules.useMotion). 감지 코드와 테스트는 다시 시도할 때를 위해 남긴다
+                if (USE_MOTION) launch {
                     val detector = MotionDetector()
                     accelerometer.samples()
                         .mapNotNull(detector::accept)
@@ -117,5 +119,6 @@ class RideService : LifecycleService() {
         private const val REFRESH_MILLIS = 5_000L
         private const val WAKE_LOCK_MILLIS = 3 * 60 * 60 * 1000L
         private const val TAG = "RideService"
+        private const val USE_MOTION = false
     }
 }

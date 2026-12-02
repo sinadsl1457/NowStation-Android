@@ -26,8 +26,8 @@ com.nowstation.app   (코드 패키지. 스토어·기기에서 쓰는 앱 ID는
 └ ride/      진행 중인 탑승. 화면이 사라져도 계속돼야 해서 @Singleton RideTracker가 갖는다
    ├ domain/  RideTracker(앱 전체가 같이 보는 탑승 상태), 모델, 저장소 인터페이스
    ├ data/    서버 탑승 API
-   ├ motion/  가속도 → 출발·도착 사건(순수 Kotlin, 합성 신호로 테스트). 기준값은 MotionRules 한곳(실기기로 다시 맞출 것)
-   ├ service/ 포그라운드 서비스(갱신·센서·진동·CPU 깨우기) + 잠금화면 진행 중 알림(Android 16 Live Update)
+   ├ motion/  가속도 → 출발·도착 사건(순수 Kotlin, 합성 신호로 테스트). **꺼 둠**(RideService `USE_MOTION = false`, 서버 `RideRules.useMotion`도 끔, 개발자 결정 2026-12-02: 붐비는 열차에서 출발 16번 중 맞게 잡은 게 없고 틀린 출발 2번). 코드·테스트는 다시 시도할 때를 위해 남김
+   ├ service/ 포그라운드 서비스(갱신·진동·CPU 깨우기) + 잠금화면 진행 중 알림(Android 16 Live Update)
    └ ui/      탑승 화면, 화면·알림이 같이 쓰는 문구(RideTexts)
 ```
 - 탑승 화면은 이번정거장처럼: 경로 구간 칩(태평 ▶ 선릉, 선릉 ▶ 강남) + 가로 노선도(`StripCard`)에서 서버가 골라 둔 다음 열차를 칠하고, 다른 열차를 누르면 바꾼다. 노선도는 화면만 써서 `RideViewModel`이 15초마다 받는다(탑승마다 새 ViewModel, 끝나면 그만). 안내 띠(`RideTexts.banner`)가 골라 둠·탑승 확인·놓침·바꿈을 알린다(iOS와 같은 문구)

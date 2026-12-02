@@ -12,7 +12,7 @@ object RideTexts {
         val v = ride.view
         return when {
             v.status == RideStatus.ARRIVED -> "${v.thisStation} 도착"
-            // 서버가 내릴·갈아탈 역 바로 앞 역을 떠나면 켠다. 이름은 구간 끝(내릴·갈아탈 역)으로
+            // 서버가 열차가 내릴·갈아탈 역 바로 앞 역에 서면 켠다. 이름은 구간 끝(내릴·갈아탈 역)으로
             v.prepareToAlight && (v.target ?: v.thisStation) != null -> (v.target ?: v.thisStation).let { if (isTransfer(ride)) "곧 $it, 갈아탈 준비하세요" else "곧 $it, 내릴 준비하세요" }
             v.status == RideStatus.WAITING -> "${v.thisStation ?: ride.origin}역에서 기다리는 중"
             v.status == RideStatus.STALE || v.thisStation == null -> "위치 확인 중"
