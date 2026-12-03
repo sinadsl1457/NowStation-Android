@@ -77,7 +77,7 @@ private val Body = Color(0xFF3A4458)
 
 /**
  * 처음 실행 가이드 4장. 옆으로 넘기면 위 그림이 글자보다 느리게 따라온다.
- * 마지막 장 버튼([onDone])에서 알림 권한을 묻는다(앱을 켜자마자 묻지 않게).
+ * 마지막 장 버튼([onDone])에서 알림·위치 권한을 묻는다(앱을 켜자마자 묻지 않게).
  */
 @Composable
 fun GuideScreen(onDone: () -> Unit) {
@@ -141,10 +141,10 @@ fun GuideScreen(onDone: () -> Unit) {
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Brand),
             ) {
-                Text(if (last) "알림 허용하고 시작하기" else "다음", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(if (last) "허용하고 시작하기" else "다음", fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
             Text(
-                if (last) "알림을 허용해야 잠금화면 표시와 진동 알림을 받아요" else "",
+                if (last) "알림은 잠금화면 표시와 진동에, 위치는 가까운 역을 고르는 데만 써요" else "",
                 fontSize = 12.sp, color = Muted, modifier = Modifier.fillMaxWidth().heightIn(min = 18.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )

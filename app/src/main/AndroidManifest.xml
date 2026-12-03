@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 내 위치에서 가장 가까운 역을 타는 역으로(앱이 앞에 있을 때 한 번, 폰 안에서만 쓰고 보내지 않음). 역 간격이 1km 안팎이라 대략적인 위치(최대 수 km 오차)로는 부족해 정확한 위치도 묻는다 -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- 탑승 중 잠금화면 진행 중 알림 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

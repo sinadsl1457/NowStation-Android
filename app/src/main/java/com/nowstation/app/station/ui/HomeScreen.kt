@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Train
@@ -39,7 +41,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.rotate
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -83,6 +95,11 @@ class HomeActions(
     val onShowSettings: () -> Unit = {},
     /** 지금 칸의 경로로 출발 예약 시트를 연다. */
     val onReserve: () -> Unit = {},
+    /** 내 위치에서 가까운 역으로 타는 역을 다시 잡는다(권한은 화면 밖에서 묻고 부른다). */
+    val onLocate: () -> Unit = {},
+    val onDismissNotice: () -> Unit = {},
+    /** 위치 권한을 거절했을 때 안내의 "설정 열기". */
+    val onOpenAppSettings: () -> Unit = {},
 )
 
 /** 홈. 역 검색은 칸을 눌렀을 때만 덮어서 연다(첫 화면에 긴 목록을 깔지 않음). */
@@ -92,7 +109,10 @@ fun HomeScreen(state: HomeUiState, actions: HomeActions, reservations: @Composab
         BackHandler(onBack = actions.onCloseSearch)
         StationSearchScreen(state, actions)
     } else {
-        HomeContent(state, actions, reservations)
+        Box(Modifier.fillMaxSize()) {
+            HomeContent(state, actions, reservations)
+            state.notice?.let { NoticeBar(it, actions, Modifier.align(Alignment.BottomCenter)) }
+        }
     }
 }
 
@@ -200,7 +220,11 @@ private fun RouteCard(state: HomeUiState, actions: HomeActions) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                StationField("타는 역", state.origin, filledDot = true, onClick = { actions.onEdit(PickTarget.ORIGIN) })
+                StationField(
+                    "타는 역", state.origin, filledDot = true, onClick = { actions.onEdit(PickTarget.ORIGIN) },
+                    note = state.originMeters?.let { "내 위치에서 ${it}m" },
+                    labelAction = { LocateChip(state.locating, enabled = !state.isStarting, onClick = actions.onLocate) },
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(14.dp)) {
                     Canvas(Modifier.width(12.dp).height(14.dp)) {
                         drawLine(Color(0xFFB8C3D9), Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
@@ -261,7 +285,14 @@ private fun SwapButton(enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StationField(label: String, station: Station?, filledDot: Boolean, onClick: () -> Unit) {
+private fun StationField(
+    label: String,
+    station: Station?,
+    filledDot: Boolean,
+    onClick: () -> Unit,
+    note: String? = null,
+    labelAction: @Composable () -> Unit = {},
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onClick),
@@ -274,7 +305,10 @@ private fun StationField(label: String, station: Station?, filledDot: Boolean, o
         Spacer(Modifier.width(14.dp))
         // 글자가 먼저 자리를 잡고(한 줄), 칩은 남는 자리 안에서만
         Column {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1, softWrap = false)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1, softWrap = false)
+                labelAction()
+            }
             Text(
                 station?.name ?: "고르기",
                 fontSize = 19.sp,
@@ -283,9 +317,61 @@ private fun StationField(label: String, station: Station?, filledDot: Boolean, o
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (note != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    Icon(Icons.Filled.NearMe, contentDescription = null, tint = Brand, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text(note, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Brand, maxLines = 1)
+                }
+            }
         }
         Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterEnd) {
             station?.lines?.let { LineBadges(it) }
+        }
+    }
+}
+
+/** 타는 역 이름표 옆 "내 위치": 누르면 지금 위치에서 가까운 역으로. 찾는 동안 표시가 돈다(바꾸기 버튼과 겹치지 않게 이름표 줄에 둠). */
+@Composable
+private fun LocateChip(locating: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val turn = rememberInfiniteTransition(label = "locate")
+    val angle by turn.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "angle")
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(start = 8.dp)
+            .background(BrandTint, RoundedCornerShape(50))
+            .clickable(enabled = enabled && !locating, onClickLabel = "내 위치에서 가까운 역으로", onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Icon(Icons.Filled.MyLocation, contentDescription = null, tint = Brand, modifier = Modifier.size(13.dp).rotate(if (locating) angle else 0f))
+        Spacer(Modifier.width(4.dp))
+        Text(if (locating) "찾는 중" else "내 위치", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Brand)
+    }
+}
+
+/** 위치 버튼 결과를 아래에 잠깐(권한 안내는 "설정 열기"를 누를 시간을 더 준다). */
+@Composable
+private fun NoticeBar(notice: HomeNotice, actions: HomeActions, modifier: Modifier) {
+    LaunchedEffect(notice) {
+        delay(if (notice is HomeNotice.NeedPermission) 6000 else 3000)
+        actions.onDismissNotice()
+    }
+    val text = when (notice) {
+        is HomeNotice.Moved -> "타는 역을 ${withRo(notice.station)} 바꿨어요"
+        HomeNotice.NoneNearby -> "1km 안에 지원하는 역이 없어요"
+        HomeNotice.NeedPermission -> "위치를 쓰려면 권한이 필요해요"
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.navigationBarsPadding().padding(16.dp).fillMaxWidth()
+            .background(Color(0xFF1F2638), RoundedCornerShape(14.dp))
+            .padding(start = 16.dp, end = 6.dp).heightIn(min = 48.dp),
+    ) {
+        Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+        if (notice is HomeNotice.NeedPermission) {
+            TextButton(onClick = { actions.onDismissNotice(); actions.onOpenAppSettings() }) {
+                Text("설정 열기", color = Color(0xFF8FB2FF), fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -376,4 +462,11 @@ private fun SupportedLines(lines: List<String>) {
             }
         }
     }
+}
+
+/** 역 이름 + 로/으로(받침이 없거나 ㄹ이면 "로": 홍대입구로·서울로, 그 밖은 "으로": 태평으로). */
+internal fun withRo(name: String): String {
+    val last = name.lastOrNull() ?: return name
+    val jong = if (last in '가'..'힣') (last - '가') % 28 else 0
+    return name + if (jong == 0 || jong == 8) "로" else "으로"
 }

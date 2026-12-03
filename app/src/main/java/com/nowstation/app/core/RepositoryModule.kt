@@ -4,7 +4,9 @@ import com.nowstation.app.ride.data.RideRepositoryImpl
 import com.nowstation.app.ride.domain.RideRepository
 import android.content.Context
 import android.content.SharedPreferences
+import com.nowstation.app.station.data.AndroidCurrentLocation
 import com.nowstation.app.station.data.PrefsRecentRouteStore
+import com.nowstation.app.station.domain.CurrentLocation
 import com.nowstation.app.station.data.StationRepositoryImpl
 import com.nowstation.app.station.domain.RecentRouteStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,6 +33,9 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun recentRouteStore(impl: PrefsRecentRouteStore): RecentRouteStore
+
+    @Binds
+    abstract fun currentLocation(impl: AndroidCurrentLocation): CurrentLocation
 
     companion object {
         @Provides

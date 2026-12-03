@@ -7,6 +7,9 @@ import com.nowstation.app.station.domain.Station
 import com.nowstation.app.station.ui.HomeViewModel
 import com.nowstation.app.station.ui.PickTarget
 import com.nowstation.app.station.domain.RecentRoute
+import com.nowstation.app.station.domain.LocationResult
+import com.nowstation.app.station.ui.HomeNotice
+import com.nowstation.app.testutil.FakeCurrentLocation
 import com.nowstation.app.testutil.FakeLauncher
 import com.nowstation.app.testutil.FakeRecentRouteStore
 import com.nowstation.app.testutil.FakeRideRepository
@@ -25,11 +28,18 @@ import java.time.Clock
 class HomeViewModelTest {
     @get:Rule val main = MainDispatcherRule()
 
-    private val stations = FakeStationRepository(listOf(Station("태평", listOf("수인분당선")), Station("강남", listOf("2호선", "신분당선"))))
+    private val stations = FakeStationRepository(
+        listOf(
+            Station("태평", listOf("수인분당선"), 37.440019, 127.127709),
+            Station("강남", listOf("2호선", "신분당선"), 37.497952, 127.027619),
+            Station("홍대입구", listOf("2호선"), 37.55679, 126.923708),
+        ),
+    )
+    private val location = FakeCurrentLocation()
     private val rides = FakeRideRepository()
     private val launcher = FakeLauncher()
     private val recent = FakeRecentRouteStore()
-    private val vm by lazy { HomeViewModel(stations, RideTracker(rides, Clock.systemUTC()), launcher, recent) }
+    private val vm by lazy { HomeViewModel(stations, RideTracker(rides, Clock.systemUTC()), launcher, recent, location) }
 
     private fun pickRoute(origin: Station, destination: Station) {
         vm.edit(PickTarget.ORIGIN)
@@ -184,7 +194,7 @@ class HomeViewModelTest {
         vm.start()
         advanceUntilIdle()
 
-        assertEquals(2, vm.state.value.results.size)
+        assertEquals(stations.stations.size, vm.state.value.results.size)
     }
 
     @Test
@@ -221,5 +231,98 @@ class HomeViewModelTest {
         vm.start()
         advanceUntilIdle()
         assertEquals("강남" to "태평", rides.lastStart)
+    }
+
+    // 내 위치로 타는 역 채우기(개발자 요청 2026-12-03): 켤 때는 조용히, 버튼은 결과를 알린다
+
+    private val nearTaepyeong = LocationResult.Located(37.4412, 127.1285)
+    private val nearHongdae = LocationResult.Located(37.5575, 126.9245)
+    private val farAway = LocationResult.Located(37.4800, 127.1000)
+
+    @Test
+    fun `앱을 켜면 가장 가까운 역을 타는 역에 채우고 거리를 보여 준다`() = runTest(main.dispatcher) {
+        location.result = nearTaepyeong
+        vm
+        advanceUntilIdle()
+        assertEquals("태평", vm.state.value.origin?.name)
+        assertEquals(149, vm.state.value.originMeters)
+        assertNull("켤 때는 안내를 띄우지 않는다", vm.state.value.notice)
+    }
+
+    @Test
+    fun `켤 때 권한이 없거나 1km 안에 역이 없으면 조용히 비워 둔다`() = runTest(main.dispatcher) {
+        location.result = LocationResult.NoPermission
+        vm
+        advanceUntilIdle()
+        assertNull(vm.state.value.origin)
+        assertNull(vm.state.value.notice)
+
+        val other = HomeViewModel(stations, RideTracker(rides, Clock.systemUTC()), launcher, recent, FakeCurrentLocation(farAway))
+        advanceUntilIdle()
+        assertNull(other.state.value.origin)
+        assertNull(other.state.value.notice)
+    }
+
+    @Test
+    fun `켤 때 위치를 찾는 사이 사용자가 타는 역을 고르면 덮어쓰지 않는다`() = runTest(main.dispatcher) {
+        location.result = nearTaepyeong
+        location.gate = kotlinx.coroutines.CompletableDeferred()
+        vm
+        advanceUntilIdle()
+        vm.edit(PickTarget.ORIGIN)
+        vm.pick(stations.stations[1])
+        location.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("강남", vm.state.value.origin?.name)
+        assertNull(vm.state.value.originMeters)
+    }
+
+    @Test
+    fun `홍대에 와서 위치 버튼을 누르면 타는 역만 홍대입구로 바꾸고 알린다`() = runTest(main.dispatcher) {
+        location.result = nearTaepyeong
+        vm
+        advanceUntilIdle()
+        vm.edit(PickTarget.DESTINATION)
+        vm.pick(stations.stations[1])
+
+        location.result = nearHongdae
+        vm.locate()
+        assertTrue("찾는 동안 버튼이 돈다", vm.state.value.locating)
+        advanceUntilIdle()
+        assertEquals("홍대입구", vm.state.value.origin?.name)
+        assertEquals("강남", vm.state.value.destination?.name)
+        assertEquals(HomeNotice.Moved("홍대입구"), vm.state.value.notice)
+        assertEquals(false, vm.state.value.locating)
+        assertEquals("역 목록은 한 번만 받는다", 1, stations.allCalls)
+    }
+
+    @Test
+    fun `버튼을 눌렀는데 1km 안에 역이 없거나 권한이 없으면 타는 역은 그대로 두고 알린다`() = runTest(main.dispatcher) {
+        location.result = nearTaepyeong
+        vm
+        advanceUntilIdle()
+
+        location.result = farAway
+        vm.locate()
+        advanceUntilIdle()
+        assertEquals("태평", vm.state.value.origin?.name)
+        assertEquals(HomeNotice.NoneNearby, vm.state.value.notice)
+
+        vm.dismissNotice()
+        location.result = LocationResult.NoPermission
+        vm.locate()
+        advanceUntilIdle()
+        assertEquals(HomeNotice.NeedPermission, vm.state.value.notice)
+    }
+
+    @Test
+    fun `직접 고르거나 바꾸기를 누르면 위치에서 몇 m 표시는 사라진다`() = runTest(main.dispatcher) {
+        location.result = nearTaepyeong
+        vm
+        advanceUntilIdle()
+        vm.swap()
+        assertNull(vm.state.value.originMeters)
+        vm.swap()
+        assertNull("다시 바꿔도 직접 고른 것과 같다", vm.state.value.originMeters)
     }
 }

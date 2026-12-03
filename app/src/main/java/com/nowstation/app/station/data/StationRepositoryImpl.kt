@@ -8,7 +8,11 @@ import javax.inject.Inject
 
 class StationRepositoryImpl @Inject constructor(private val api: StationApi) : StationRepository {
     override suspend fun search(query: String): AppResult<List<Station>> =
-        safeApiCall { api.search(query).map { Station(it.name, it.lines) } }
+        safeApiCall { api.search(query).map { it.toStation() } }
+
+    override suspend fun all(): AppResult<List<Station>> = safeApiCall { api.search("", limit = 500).map { it.toStation() } }
+
+    private fun StationDto.toStation() = Station(name, lines, lat, lon)
 
     override suspend fun lines(): AppResult<List<String>> = safeApiCall { api.lines() }
 }

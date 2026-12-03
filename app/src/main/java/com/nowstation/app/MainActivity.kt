@@ -3,6 +3,7 @@ package com.nowstation.app
 import android.Manifest
 import android.os.Build
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -89,11 +90,15 @@ class MainActivity : ComponentActivity() {
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    private fun hasLocationPermission() = LOCATION_PERMISSIONS.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private companion object {
         /** iOS 예약 시트의 안내와 같은 문구. */
         const val NOTIFICATION_OFF = "예약한 시각에 알려 드리려면 알림을 허용해 주세요"
+        /** 대략적 위치(약 3km)로는 가까운 역을 못 고른다 → 정확한 위치도 함께 묻는다. */
+        val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -171,6 +176,13 @@ class MainActivity : ComponentActivity() {
                         notificationSettings.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
                     }
                 }
+                // 위치 버튼: 권한이 없으면 묻고 나서 찾는다. 거절됐으면 찾기 결과가 "권한이 필요해요 · 설정 열기"가 된다
+                val locationRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { home.locate() }
+                val locate = {
+                    if (hasLocationPermission()) home.locate() else locationRequest.launch(LOCATION_PERMISSIONS)
+                }
+                // 가이드 마지막 장: 알림과 위치를 한 번에 묻고, 위치를 허용했으면 켤 때처럼 조용히 채운다
+                val guidePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { home.fillFromLocation() }
                 val pending by reservationIntent
                 LaunchedEffect(pending) {
                     val i = pending ?: return@LaunchedEffect
@@ -210,6 +222,11 @@ class MainActivity : ComponentActivity() {
                             onReserve = {
                                 val s = vm.state.value
                                 if (s.origin != null && s.destination != null) reserve.create(s.origin, s.destination)
+                            },
+                            onLocate = locate,
+                            onDismissNotice = vm::dismissNotice,
+                            onOpenAppSettings = {
+                                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                             },
                         )
                     }
@@ -263,7 +280,9 @@ class MainActivity : ComponentActivity() {
                                 GuideScreen(onDone = {
                                     guide.markSeen()
                                     showGuide = false
-                                    askNotificationPermission()
+                                    val asks = LOCATION_PERMISSIONS.toList() +
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
+                                    guidePermissions.launch(asks.toTypedArray())
                                 })
                             }
                             if (running != null) {
