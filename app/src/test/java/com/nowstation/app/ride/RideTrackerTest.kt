@@ -169,6 +169,23 @@ class RideTrackerTest {
     }
 
     @Test
+    fun `골라 둔 열차가 타는 역보다 더 뒤에 있으면 조용한 역 안내를 띄우지 않는다`() = runTest {
+        // 태평에서 시작했는데 골라 둔 열차가 야탑에 있었다: 열차가 모란으로 넘어가면 승강장에 서 있는데 "이번 역 모란"이 떴다
+        val legs = listOf(
+            RideLeg("수인분당선", "태평", "선릉", listOf("태평", "가천대", "복정", "수서", "대모산입구", "개포동", "구룡", "도곡", "한티", "선릉")),
+            RideLeg("2호선", "선릉", "강남", listOf("선릉", "역삼", "강남")),
+        )
+        fun ride(status: RideStatus, here: String, line: String) =
+            ActiveRide("태평", "강남", view(status, here, line = line).copy(legs = legs), online = true, updatedAt = clock.instant())
+        val moving = RideStatus.MOVING
+
+        assertFalse("타는 역보다 뒤(야탑 → 모란)", ActiveRide.stationPassed(ride(RideStatus.AT_STATION, "야탑", "수인분당선"), ride(moving, "모란", "수인분당선")))
+        assertFalse("갈아탈 역보다 뒤(종합운동장 → 삼성)", ActiveRide.stationPassed(ride(RideStatus.AT_STATION, "종합운동장", "2호선"), ride(moving, "삼성", "2호선")))
+        assertTrue("탄 뒤(태평 → 가천대)", ActiveRide.stationPassed(ride(RideStatus.AT_STATION, "태평", "수인분당선"), ride(moving, "가천대", "수인분당선")))
+        assertTrue("갈아탄 뒤(선릉 → 역삼)", ActiveRide.stationPassed(ride(RideStatus.AT_STATION, "선릉", "2호선"), ride(moving, "역삼", "2호선")))
+    }
+
+    @Test
     fun `내릴 역 알림은 켜지는 순간에만 울린다`() = runTest {
         fun ride(alight: Boolean, id: String = "r1") =
             ActiveRide("태평", "강남", view(alight = alight).copy(rideId = id), online = true, updatedAt = clock.instant())

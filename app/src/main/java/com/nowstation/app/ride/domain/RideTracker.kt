@@ -42,7 +42,10 @@ data class ActiveRide(
             val b = before?.view ?: return false
             val a = after?.view ?: return false
             // 골라 둔 열차가 타는 역·갈아탈 역으로 다가오는 중이면 사람은 아직 승강장에 있다(에뮬레이터 재생에서 탑승 전에 "이번 역 태평"이 떴다)
-            val boarding = a.thisStation == after.origin || a.legs.any { it.from == a.thisStation }
+            // 타는 역보다 더 뒤에 있는 열차(야탑 → 모란)도 마찬가지라, 이번 역이 지금 구간의 역 목록에 없으면 아직 타기 전이다(2026-12-04)
+            val leg = a.legs.firstOrNull { it.line == a.line }
+            val beforeBoard = leg != null && leg.stations.isNotEmpty() && a.thisStation !in leg.stations
+            val boarding = a.thisStation == after.origin || a.legs.any { it.from == a.thisStation } || beforeBoard
             return a.rideId == b.rideId && a.status == RideStatus.MOVING && !a.prepareToAlight && !boarding &&
                 b.thisStation != null && a.thisStation != null && a.thisStation != b.thisStation
         }
