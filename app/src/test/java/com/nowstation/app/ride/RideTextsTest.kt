@@ -76,4 +76,13 @@ class RideTextsTest {
         val near = v.copy(thisStation = "한티", nextStation = "선릉", prepareToAlight = true, remainingStops = 1, totalRemainingStops = 3)
         assertEquals("다음 역 선릉 · 2호선으로 갈아타세요", RideTexts.banner(ride(near)))
     }
+
+    @Test
+    fun `신도림행에서 대림에 내려 갈아탈 때는 노선 대신 다음 열차라고 말한다`() {
+        // 서버는 신도림행이면 갈아탈 역을 대림으로 준다(구간에는 대림에서 시작하는 것이 없다)
+        val legs = listOf(com.nowstation.app.ride.domain.RideLeg("2호선", "선릉", "합정"))
+        val near = view(RideStatus.AT_STATION, "구로디지털단지", "대림", line = "2호선", alight = true).copy(target = "대림", legs = legs)
+        val r = ActiveRide("선릉", "합정", near, online = true, updatedAt = java.time.Instant.EPOCH)
+        assertEquals("다음 역 대림에서 내려 다음 열차로 갈아타세요", RideTexts.banner(r))
+    }
 }

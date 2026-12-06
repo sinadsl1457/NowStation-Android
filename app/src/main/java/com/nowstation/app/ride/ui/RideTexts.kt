@@ -112,7 +112,10 @@ object RideTexts {
         val v = ride.view
         val target = v.target
         if (v.prepareToAlight && target != null && v.thisStation != target) {
-            return if (isTransfer(ride)) "다음 역 $target · ${ride.view.legs.firstOrNull { it.from == target }?.line ?: "다음 노선"}으로 갈아타세요" else "다음 역 $target, 내릴 준비하세요"
+            if (!isTransfer(ride)) return "다음 역 $target, 내릴 준비하세요"
+            // 구간에 그 역에서 시작하는 것이 없으면 같은 노선 다음 열차로 갈아타는 것(신도림행 → 대림, 서버 ShortTurns)
+            val nextLine = v.legs.firstOrNull { it.from == target }?.line ?: return "다음 역 ${target}에서 내려 다음 열차로 갈아타세요"
+            return "다음 역 $target · ${nextLine}으로 갈아타세요"
         }
         val no = v.trainNo ?: return "탄 열차를 아래 노선도에서 골라 주세요"
         if (v.notice == RideNoticeKind.TRANSFER) {
